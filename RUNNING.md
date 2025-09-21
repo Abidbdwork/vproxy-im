@@ -100,8 +100,18 @@ vproxy run --bind 127.0.0.1:8101 -i 2001:470:70c6::/48 http -u test -p test
 
 ##### HTTPS Proxy
 
+To run the HTTPS proxy, you need to provide a TLS certificate and a private key. You can generate a self-signed certificate and key for testing purposes using `openssl`:
+
 ```bash
-vproxy run https [OPTIONS]
+openssl req -x509 -newkey rsa:4096 -keyout key.pem -out cert.pem -sha256 -days 365 -nodes -subj "/C=US/ST=California/L=San Francisco/O=VProxy/OU=Test/CN=localhost"
+```
+
+This command will create two files: `cert.pem` (the certificate) and `key.pem` (the private key).
+
+You can then start the HTTPS proxy like this:
+
+```bash
+vproxy run https --tls-cert cert.pem --tls-key key.pem
 ```
 
 - `-u, --username <USERNAME>`: Sets the username for basic authentication.
