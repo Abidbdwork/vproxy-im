@@ -30,6 +30,52 @@ impl TryFrom<u8> for AddressType {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn test_domain_as_ip_address_stream() {
+        // ATYP (Domain) = 0x03
+        // Length of domain = 9 (for "127.0.0.1")
+        // Domain = "127.0.0.1"
+        // Port = 8080 (0x1F90)
+        let mut data: Vec<u8> = vec![];
+        data.push(AddressType::Domain.into());
+        let domain = "127.0.0.1";
+        data.push(domain.len() as u8);
+        data.extend_from_slice(domain.as_bytes());
+        data.extend_from_slice(&8080u16.to_be_bytes());
+
+        let mut cursor = Cursor::new(data);
+        let address = Address::retrieve_from_stream(&mut cursor).unwrap();
+
+        let expected_addr: SocketAddr = "127.0.0.1:8080".parse().unwrap();
+        assert_eq!(address, Address::SocketAddress(expected_addr));
+    }
+
+    #[tokio::test]
+    async fn test_domain_as_ip_address_async_stream() {
+        // ATYP (Domain) = 0x03
+        // Length of domain = 9 (for "127.0.0.1")
+        // Domain = "127.0.0.1"
+        // Port = 8080 (0x1F90)
+        let mut data: Vec<u8> = vec![];
+        data.push(AddressType::Domain.into());
+        let domain = "127.0.0.1";
+        data.push(domain.len() as u8);
+        data.extend_from_slice(domain.as_bytes());
+        data.extend_from_slice(&8080u16.to_be_bytes());
+
+        let mut cursor = Cursor::new(data);
+        let address = Address::retrieve_from_async_stream(&mut cursor).await.unwrap();
+
+        let expected_addr: SocketAddr = "127.0.0.1:8080".parse().unwrap();
+        assert_eq!(address, Address::SocketAddress(expected_addr));
+    }
+}
+
 impl From<AddressType> for u8 {
     fn from(addr_type: AddressType) -> Self {
         match addr_type {
@@ -116,7 +162,11 @@ impl StreamOperation for Address {
                         return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, err));
                     }
                 };
-                Ok(Self::DomainAddress(addr, port))
+                if let Ok(ip_addr) = addr.parse::<IpAddr>() {
+                    Ok(Self::SocketAddress(SocketAddr::new(ip_addr, port)))
+                } else {
+                    Ok(Self::DomainAddress(addr, port))
+                }
             }
             AddressType::IPv6 => {
                 let mut buf = [0; 18];
@@ -194,7 +244,11 @@ impl AsyncStreamOperation for Address {
                         return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, err));
                     }
                 };
-                Ok(Self::DomainAddress(addr, port))
+                if let Ok(ip_addr) = addr.parse::<IpAddr>() {
+                    Ok(Self::SocketAddress(SocketAddr::new(ip_addr, port)))
+                } else {
+                    Ok(Self::DomainAddress(addr, port))
+                }
             }
             AddressType::IPv6 => {
                 let mut addr_bytes = [0; 16];
